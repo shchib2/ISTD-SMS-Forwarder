@@ -141,6 +141,13 @@
             android:layout_height="wrap_content"
             android:text="@string/btn_test_auto" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCopyDiag"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/btn_copy_diag" />
+
         <!-- Battery -->
         <TextView
             style="@style/TextAppearance.MaterialComponents.Subtitle2"

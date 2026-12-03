@@ -20,6 +20,7 @@ import com.istd.smsforwarder.sms.SmsAssembler
 import com.istd.smsforwarder.util.AppPrefs
 import com.istd.smsforwarder.util.MonitoringState
 import com.istd.smsforwarder.util.PermissionUtils
+import com.istd.smsforwarder.util.ShareHelper
 import kotlinx.coroutines.launch
 
 class SettingsActivity : AppCompatActivity() {
@@ -60,6 +61,15 @@ class SettingsActivity : AppCompatActivity() {
 
         b.btnA11ySettings.setOnClickListener { openAccessibilitySettings() }
         b.btnTestAuto.setOnClickListener { runTest() }
+        b.btnCopyDiag.setOnClickListener {
+            val f = java.io.File(filesDir, AutoSendService.DIAG_FILE)
+            if (f.exists()) {
+                ShareHelper.copy(this, f.readText())
+                Toast.makeText(this, R.string.diag_copied, Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, R.string.diag_empty, Toast.LENGTH_LONG).show()
+            }
+        }
 
         b.btnNotifSettings.setOnClickListener { PermissionUtils.openNotificationSettings(this) }
         b.btnBatterySettings.setOnClickListener { PermissionUtils.openBatterySettings(this) }

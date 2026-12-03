@@ -77,6 +77,9 @@
     <string name="test_auto_body">رسالة اختبار من تطبيق ISTD SMS Forwarder</string>
     <string name="test_auto_sender">اختبار</string>
     <string name="test_auto_started">سيُرسل التطبيق رسالة اختبار إلى المجموعة خلال ثوانٍ…</string>
+    <string name="btn_copy_diag">نسخ سجل تشخيص آخر محاولة فاشلة</string>
+    <string name="diag_copied">تم نسخ سجل التشخيص. الصقه في المحادثة مع المطوّر.</string>
+    <string name="diag_empty">لا يوجد سجل تشخيص بعد (لم تفشل أي محاولة).</string>
     <string name="need_group_name">اكتب اسم المجموعة كما يظهر في WhatsApp تماماً أولاً.</string>
     <string name="need_a11y">فعّل خدمة الوصول للتطبيق أولاً.</string>
     <string name="main_auto_on">الإرسال التلقائي: مفعّل إلى «%1$s» ✓</string>

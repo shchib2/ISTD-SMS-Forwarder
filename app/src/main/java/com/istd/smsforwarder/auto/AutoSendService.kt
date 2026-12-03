@@ -187,8 +187,7 @@ class AutoSendService : AccessibilityService() {
                 }
                 if (now - stepStartedAt < 1500) return
                 if (!searchClicked) {
-                    val search = findById(root, "com.whatsapp:id/menuitem_search")
-                        ?: findByDescription(root, listOf("Search", "بحث"))
+                    val search = findSearchButton(root)
                     if (search != null && clickNode(search)) { searchClicked = true; stepStartedAt = now }
                     return
                 }
@@ -225,6 +224,7 @@ class AutoSendService : AccessibilityService() {
 
     private fun finish(success: Boolean) {
         main.removeCallbacks(tick)
+        if (!success) writeDiagnostics("failed at step $step")
         val msg = current
         val group = groupName
         val relock = wasLocked
@@ -260,24 +260,74 @@ class AutoSendService : AccessibilityService() {
 
     // ---- Node helpers -------------------------------------------------------
 
-    private fun findChat(root: AccessibilityNodeInfo): AccessibilityNodeInfo? =
-        root.findAccessibilityNodeInfosByText(groupName).firstOrNull { n ->
-            !n.isEditable && n.isVisibleToUser &&
-                (n.text?.toString()?.trim() == groupName || n.contentDescription?.toString()?.trim() == groupName)
+    /** Finds the group row: tolerant to invisible bidi characters, spacing and case. */
+    private fun findChat(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val candidates = mutableListOf<AccessibilityNodeInfo>()
+        walk(root) { n ->
+            if (!n.isEditable && n.isVisibleToUser &&
+                (TextMatch.isChatLabel(n.text, groupName) || TextMatch.isChatLabel(n.contentDescription, groupName))
+            ) candidates.add(n)
+            false
         }
+        // Prefer WhatsApp's own chat-name views, otherwise the first match.
+        return candidates.firstOrNull { it.viewIdResourceName?.contains("name") == true }
+            ?: candidates.firstOrNull()
+    }
 
     private fun findSendButton(root: AccessibilityNodeInfo): AccessibilityNodeInfo? =
         SEND_IDS.firstNotNullOfOrNull { findById(root, it) }
             ?: findByDescription(root, listOf("Send", "إرسال", "ارسال"))
+
+    private fun findSearchButton(root: AccessibilityNodeInfo): AccessibilityNodeInfo? =
+        SEARCH_IDS.firstNotNullOfOrNull { findById(root, it) }
+            ?: findByDescription(root, listOf("Search", "بحث"))
 
     private fun findById(root: AccessibilityNodeInfo, id: String): AccessibilityNodeInfo? =
         root.findAccessibilityNodeInfosByViewId(id).firstOrNull { it.isVisibleToUser }
 
     private fun findByDescription(root: AccessibilityNodeInfo, labels: List<String>): AccessibilityNodeInfo? =
         walk(root) { n ->
-            val d = n.contentDescription?.toString()?.trim() ?: return@walk false
-            n.isVisibleToUser && labels.any { it.equals(d, ignoreCase = true) }
+            n.isVisibleToUser && !n.isEditable && TextMatch.containsAny(n.contentDescription, labels)
         }
+
+    /** Writes what the service saw on screen, so a failure can be diagnosed. */
+    private fun writeDiagnostics(reason: String) {
+        try {
+            val root = rootInActiveWindow
+            val sb = StringBuilder()
+            sb.append("ISTD auto-send diagnostics\n")
+            sb.append("time=").append(java.util.Date()).append('\n')
+            sb.append("reason=").append(reason).append('\n')
+            sb.append("group=[").append(groupName).append("] normalized=[")
+                .append(TextMatch.normalize(groupName)).append("]\n")
+            sb.append("searchClicked=").append(searchClicked).append(" searchTyped=").append(searchTyped)
+                .append(" sendClicks=").append(sendClicks).append('\n')
+            sb.append("window=").append(root?.packageName).append('\n')
+            if (root != null) {
+                var lines = 0
+                walk(root) { n ->
+                    val id = n.viewIdResourceName?.substringAfter(":id/")
+                    val t = n.text?.toString()?.take(60)
+                    val d = n.contentDescription?.toString()?.take(60)
+                    if (n.isVisibleToUser && (id != null || !t.isNullOrBlank() || !d.isNullOrBlank()) && lines < 200) {
+                        sb.append("- ").append(n.className?.toString()?.substringAfterLast('.'))
+                            .append(" id=").append(id)
+                            .append(" text=").append(t)
+                            .append(" desc=").append(d)
+                            .append(if (n.isClickable) " [click]" else "")
+                            .append(if (n.isEditable) " [edit]" else "")
+                            .append('\n')
+                        lines++
+                    }
+                    false
+                }
+            }
+            java.io.File(filesDir, DIAG_FILE).writeText(sb.toString())
+            Log.w(TAG, sb.toString())
+        } catch (t: Throwable) {
+            Log.e(TAG, "diagnostics failed", t)
+        }
+    }
 
     private fun findEditable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? =
         walk(root) { it.isEditable && it.isVisibleToUser }
@@ -306,6 +356,10 @@ class AutoSendService : AccessibilityService() {
         private const val TICK_MS = 700L
         private const val JOB_TIMEOUT_MS = 40_000L
         private val SEND_IDS = listOf("com.whatsapp:id/send", "com.whatsapp:id/send_btn", "com.whatsapp:id/fab")
+        private val SEARCH_IDS = listOf(
+            "com.whatsapp:id/menuitem_search", "com.whatsapp:id/search_button", "com.whatsapp:id/search"
+        )
+        const val DIAG_FILE = "autosend_diagnostics.txt"
 
         @Volatile
         var instance: AutoSendService? = null
