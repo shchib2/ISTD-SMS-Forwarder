@@ -1,12 +1,15 @@
 package com.istd.smsforwarder.auto
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Path
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -56,6 +59,8 @@ class AutoSendService : AccessibilityService() {
     private var searchClicked = false
     private var searchTyped = false
     private var sendClicks = 0
+    private var chatTaps = 0
+    private var lastChatTapAt = 0L
     private var wasLocked = false
 
     private val unlockReceiver = object : BroadcastReceiver() {
@@ -123,6 +128,8 @@ class AutoSendService : AccessibilityService() {
         searchClicked = false
         searchTyped = false
         sendClicks = 0
+        chatTaps = 0
+        lastChatTapAt = 0L
         val km = getSystemService(KeyguardManager::class.java)
         val pm = getSystemService(PowerManager::class.java)
         wasLocked = km.isKeyguardLocked || !pm.isInteractive
@@ -182,7 +189,15 @@ class AutoSendService : AccessibilityService() {
             Step.PICK_CHAT -> {
                 val chat = findChat(root)
                 if (chat != null) {
-                    if (clickNode(chat)) { step = Step.PRESS_SEND; stepStartedAt = now }
+                    // Selected when ticked, or when WhatsApp's Send button appeared after our tap.
+                    if (chat.isChecked || (chatTaps > 0 && findSendButton(root) != null)) {
+                        step = Step.PRESS_SEND; stepStartedAt = now; return
+                    }
+                    if (now - lastChatTapAt < 1500) return // wait for the tap to take effect
+                    // WhatsApp's picker rows are not "clickable" for accessibility, so tap them like a finger.
+                    if (chatTaps < 3 && (tap(chat) || clickNode(chat))) {
+                        chatTaps++; lastChatTapAt = now
+                    }
                     return
                 }
                 if (now - stepStartedAt < 1500) return
@@ -204,18 +219,21 @@ class AutoSendService : AccessibilityService() {
             Step.PRESS_SEND -> {
                 if (now - stepStartedAt < 600) return
                 val send = findSendButton(root) ?: return
-                if (clickNode(send)) { sendClicks++; step = Step.VERIFY; stepStartedAt = now }
+                if (press(send)) { sendClicks++; step = Step.VERIFY; stepStartedAt = now }
             }
             Step.VERIFY -> {
                 if (now - stepStartedAt < 1500) return
-                // If WhatsApp opened the chat with the text still in the box, press Send there too.
+                // Still on the picker with the group ticked → the Send tap did not register; tap again.
+                val stillPicked = findChat(root)?.isChecked == true
+                // Or WhatsApp opened the chat with the text still in the box → press Send there.
                 val entry = findById(root, "com.whatsapp:id/entry")
                 val remaining = if (entry == null || entry.isShowingHintText) "" else entry.text?.toString().orEmpty()
-                if (remaining.isNotBlank() && sendClicks < 3) {
+                if ((stillPicked || remaining.isNotBlank()) && sendClicks < 3) {
                     val send = findSendButton(root)
-                    if (send != null && clickNode(send)) { sendClicks++; stepStartedAt = now }
+                    if (send != null && press(send)) { sendClicks++; stepStartedAt = now }
                     return
                 }
+                if (stillPicked) { finish(false); return }
                 finish(true)
             }
             else -> Unit
@@ -269,8 +287,11 @@ class AutoSendService : AccessibilityService() {
             ) candidates.add(n)
             false
         }
-        // Prefer WhatsApp's own chat-name views, otherwise the first match.
-        return candidates.firstOrNull { it.viewIdResourceName?.contains("name") == true }
+        // Prefer an exact label (e.g. desc "SMS") over "SMS, …", then picker rows.
+        val target = TextMatch.normalize(groupName)
+        return candidates.firstOrNull {
+            TextMatch.normalize(it.contentDescription) == target || TextMatch.normalize(it.text) == target
+        } ?: candidates.firstOrNull { it.viewIdResourceName?.contains("contactpicker_row") == true }
             ?: candidates.firstOrNull()
     }
 
@@ -287,7 +308,9 @@ class AutoSendService : AccessibilityService() {
 
     private fun findByDescription(root: AccessibilityNodeInfo, labels: List<String>): AccessibilityNodeInfo? =
         walk(root) { n ->
-            n.isVisibleToUser && !n.isEditable && TextMatch.containsAny(n.contentDescription, labels)
+            n.isVisibleToUser && !n.isEditable &&
+                n.viewIdResourceName?.contains("contactpicker_row") != true && // never a chat row
+                TextMatch.containsAny(n.contentDescription, labels)
         }
 
     /** Writes what the service saw on screen, so a failure can be diagnosed. */
@@ -300,6 +323,7 @@ class AutoSendService : AccessibilityService() {
             sb.append("reason=").append(reason).append('\n')
             sb.append("group=[").append(groupName).append("] normalized=[")
                 .append(TextMatch.normalize(groupName)).append("]\n")
+            sb.append("chatTaps=").append(chatTaps).append(' ')
             sb.append("searchClicked=").append(searchClicked).append(" searchTyped=").append(searchTyped)
                 .append(" sendClicks=").append(sendClicks).append('\n')
             sb.append("window=").append(root?.packageName).append('\n')
@@ -316,6 +340,7 @@ class AutoSendService : AccessibilityService() {
                             .append(" desc=").append(d)
                             .append(if (n.isClickable) " [click]" else "")
                             .append(if (n.isEditable) " [edit]" else "")
+                            .append(if (n.isChecked) " [checked]" else "")
                             .append('\n')
                         lines++
                     }
@@ -343,6 +368,22 @@ class AutoSendService : AccessibilityService() {
             for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
         }
         return null
+    }
+
+    /** Clicks a button: accessibility click if supported, otherwise a finger-like tap. */
+    private fun press(node: AccessibilityNodeInfo): Boolean =
+        if (node.isClickable) node.performAction(AccessibilityNodeInfo.ACTION_CLICK) || tap(node) else tap(node)
+
+    /** Taps the centre of [node] on screen, exactly like a finger would. */
+    private fun tap(node: AccessibilityNodeInfo): Boolean {
+        val r = Rect()
+        node.getBoundsInScreen(r)
+        if (r.isEmpty) return false
+        val path = Path().apply { moveTo(r.exactCenterX(), r.exactCenterY()) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 80))
+            .build()
+        return dispatchGesture(gesture, null, null)
     }
 
     private fun clickNode(node: AccessibilityNodeInfo): Boolean {

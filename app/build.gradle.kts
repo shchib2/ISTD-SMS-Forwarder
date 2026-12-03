@@ -12,8 +12,8 @@ android {
         applicationId = "com.istd.smsforwarder"
         minSdk = 26          // Android 8.0+ (Galaxy M51 ships with Android 10, updatable to 12/13)
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 4
+        versionName = "1.1.2"
     }
 
     buildTypes {
