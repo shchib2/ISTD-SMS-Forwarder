@@ -13,7 +13,9 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.istd.smsforwarder.R
+import androidx.core.content.ContextCompat
 import com.istd.smsforwarder.data.AppDatabase
+import com.istd.smsforwarder.data.AutoStatus
 import com.istd.smsforwarder.data.SmsMessageEntity
 import com.istd.smsforwarder.databinding.ActivityHistoryBinding
 import com.istd.smsforwarder.databinding.ItemMessageBinding
@@ -76,13 +78,20 @@ class MessageAdapter(
         holder.b.tvSender.text = item.sender
         holder.b.tvTime.text = Formats.dateTime(item.receivedAt)
         holder.b.tvBody.text = item.body
-        val shared = item.sharedAt
-        if (shared != null) {
-            holder.b.tvShared.visibility = View.VISIBLE
-            holder.b.tvShared.text = ctx.getString(R.string.shared_at, Formats.dateTime(shared))
-        } else {
-            holder.b.tvShared.visibility = View.GONE
+        val status = when {
+            item.autoStatus == AutoStatus.SENT ->
+                ctx.getString(R.string.hist_auto_sent, Formats.dateTime(item.autoSentAt ?: item.receivedAt))
+            item.autoStatus == AutoStatus.FAILED ->
+                ctx.getString(R.string.hist_auto_failed, Formats.dateTime(item.autoSentAt ?: item.receivedAt))
+            item.autoStatus == AutoStatus.PENDING -> ctx.getString(R.string.hist_auto_pending)
+            item.sharedAt != null -> ctx.getString(R.string.shared_at, Formats.dateTime(item.sharedAt))
+            else -> null
         }
+        holder.b.tvShared.visibility = if (status != null) View.VISIBLE else View.GONE
+        holder.b.tvShared.text = status ?: ""
+        holder.b.tvShared.setTextColor(
+            ContextCompat.getColor(ctx, if (item.autoStatus == AutoStatus.FAILED) R.color.status_warn else R.color.status_on)
+        )
         holder.b.btnShare.setOnClickListener { onShare(item) }
         holder.b.btnCopy.setOnClickListener { onCopy(item) }
     }

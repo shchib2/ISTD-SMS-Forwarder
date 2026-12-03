@@ -23,12 +23,18 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean(KEY_DIRECT_WA, true)
         set(v) = sp.edit().putBoolean(KEY_DIRECT_WA, v).apply()
 
-    /** Reminder only (shown in the notification); it is never added to the message. */
+    /** Exact WhatsApp group name. Used for automatic sending; never added to the message. */
     var targetGroupName: String
         get() = sp.getString(KEY_GROUP, "") ?: ""
         set(v) = sp.edit().putString(KEY_GROUP, v.trim()).apply()
 
+    /** Send each ISTD message to [targetGroupName] automatically via the accessibility service. */
+    var autoSendEnabled: Boolean
+        get() = sp.getBoolean(KEY_AUTO_SEND, false)
+        set(v) = sp.edit().putBoolean(KEY_AUTO_SEND, v).apply()
+
     companion object {
+        private const val KEY_AUTO_SEND = "auto_send_enabled"
         private const val KEY_MONITORING = "monitoring_enabled"
         private const val KEY_SHOW_CONTENT = "show_content_in_notification"
         private const val KEY_DIRECT_WA = "open_whatsapp_directly"

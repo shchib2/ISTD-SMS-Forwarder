@@ -1,6 +1,7 @@
 package com.istd.smsforwarder.data
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -12,7 +13,17 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
+
+/** Auto-send state of a message. */
+object AutoStatus {
+    const val NONE = 0
+    const val PENDING = 1
+    const val SENT = 2
+    const val FAILED = 3
+}
 
 @Entity(
     tableName = "sms_messages",
@@ -33,7 +44,11 @@ data class SmsMessageEntity(
     val receivedAt: Long,
     val dedupKey: String,
     /** When the user last opened the share sheet for this message (null = never). */
-    val sharedAt: Long? = null
+    val sharedAt: Long? = null,
+    /** See [AutoStatus]. */
+    @ColumnInfo(defaultValue = "0") val autoStatus: Int = AutoStatus.NONE,
+    /** When automatic sending finished (success or failure). */
+    val autoSentAt: Long? = null
 )
 
 @Dao
@@ -71,14 +86,29 @@ abstract class SmsDao {
 
     @Query("UPDATE sms_messages SET sharedAt = :time WHERE id = :id")
     abstract suspend fun markShared(id: Long, time: Long)
+
+    /** Oldest message still waiting to be sent automatically. */
+    @Query("SELECT * FROM sms_messages WHERE autoStatus = 1 ORDER BY receivedAt ASC, id ASC LIMIT 1")
+    abstract suspend fun nextPendingAuto(): SmsMessageEntity?
+
+    @Query("UPDATE sms_messages SET autoStatus = :status, autoSentAt = :time WHERE id = :id")
+    abstract suspend fun setAutoStatus(id: Long, status: Int, time: Long?)
 }
 
-@Database(entities = [SmsMessageEntity::class], version = 1, exportSchema = false)
+@Database(entities = [SmsMessageEntity::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun smsDao(): SmsDao
 
     companion object {
         const val MAX_MESSAGES = 100
+
+        /** v1 → v2: adds auto-send columns; existing messages are kept. */
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sms_messages ADD COLUMN autoStatus INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE sms_messages ADD COLUMN autoSentAt INTEGER")
+            }
+        }
 
         @Volatile
         private var instance: AppDatabase? = null
@@ -89,7 +119,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "istd_sms.db"
-                ).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
             }
     }
 }

@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import android.util.Log
+import com.istd.smsforwarder.auto.AutoSendService
 import com.istd.smsforwarder.data.AppDatabase
+import com.istd.smsforwarder.data.AutoStatus
 import com.istd.smsforwarder.data.SmsMessageEntity
 import com.istd.smsforwarder.util.AppPrefs
 import com.istd.smsforwarder.util.NotificationHelper
@@ -64,7 +66,15 @@ class SmsReceiver : BroadcastReceiver() {
                     )
                     val id = dao.insertAndTrim(entity, AppDatabase.MAX_MESSAGES)
                     if (id > 0) {
-                        NotificationHelper.showNewMessage(appContext, id, sms.body)
+                        val prefs = AppPrefs(appContext)
+                        if (prefs.autoSendEnabled && prefs.targetGroupName.isNotBlank() &&
+                            AutoSendService.isRunning()
+                        ) {
+                            dao.setAutoStatus(id, AutoStatus.PENDING, null)
+                            AutoSendService.trigger()
+                        } else {
+                            NotificationHelper.showNewMessage(appContext, id, sms.body)
+                        }
                     } else {
                         Log.i(TAG, "Duplicate SMS ignored")
                     }

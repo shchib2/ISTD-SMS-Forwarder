@@ -12,6 +12,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.istd.smsforwarder.R
+import com.istd.smsforwarder.auto.AutoSendService
+import com.istd.smsforwarder.util.AppPrefs
 import com.istd.smsforwarder.data.AppDatabase
 import com.istd.smsforwarder.data.SmsMessageEntity
 import com.istd.smsforwarder.databinding.ActivityMainBinding
@@ -97,6 +99,22 @@ class MainActivity : AppCompatActivity() {
         b.btnPermissions.visibility =
             if (PermissionUtils.missingPermissions(this).isNotEmpty()) View.VISIBLE else View.GONE
         b.tvNotifWarning.visibility = if (notifOk) View.GONE else View.VISIBLE
+        val prefs = AppPrefs(this)
+        val autoOk = AutoSendService.isEnabledInSettings(this)
+        when {
+            !prefs.autoSendEnabled -> {
+                b.tvAutoSend.setText(R.string.main_auto_off)
+                b.tvAutoSend.setTextColor(ContextCompat.getColor(this, R.color.status_off))
+            }
+            autoOk -> {
+                b.tvAutoSend.text = getString(R.string.main_auto_on, prefs.targetGroupName)
+                b.tvAutoSend.setTextColor(ContextCompat.getColor(this, R.color.status_on))
+            }
+            else -> {
+                b.tvAutoSend.setText(R.string.main_auto_broken)
+                b.tvAutoSend.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
+            }
+        }
         b.tvBattery.setText(if (batteryOk) R.string.battery_ok else R.string.battery_restricted)
         b.tvBattery.setTextColor(
             ContextCompat.getColor(this, if (batteryOk) R.color.status_on else R.color.status_warn)

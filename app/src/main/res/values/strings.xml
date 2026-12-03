@@ -57,13 +57,37 @@
     <string name="sec_whatsapp">WhatsApp</string>
     <string name="set_direct_wa">فتح WhatsApp مباشرة عند المشاركة</string>
     <string name="set_direct_wa_desc">عند التفعيل تُفتح قائمة محادثات WhatsApp مباشرة. عند الإيقاف تظهر قائمة المشاركة الكاملة في Android.</string>
-    <string name="set_group_name">اسم المجموعة المستهدفة (للتذكير فقط)</string>
-    <string name="set_group_name_desc">يظهر في الإشعار لتذكيرك بالمجموعة. لا يُضاف إلى نص الرسالة، ولا يستطيع التطبيق اختيار المجموعة نيابة عنك.</string>
+    <string name="set_group_name">اسم مجموعة WhatsApp المستهدفة</string>
+    <string name="set_group_name_desc">اكتبه كما يظهر في WhatsApp تماماً (نفس الأحرف والمسافات والرموز). يُستخدم لاختيار المجموعة في الإرسال التلقائي ويظهر في الإشعار. لا يُضاف إلى نص الرسالة.</string>
     <string name="sec_battery">البطارية والعمل في الخلفية</string>
     <string name="btn_battery_settings">إعدادات تحسين البطارية</string>
     <string name="btn_app_info">معلومات التطبيق (الأذونات والبطارية)</string>
     <string name="sec_permissions">شرح الصلاحيات</string>
-    <string name="permissions_explanation">• استقبال الرسائل القصيرة (RECEIVE_SMS): لقراءة الرسائل الواردة لحظة وصولها والاحتفاظ برسائل ISTD فقط. التطبيق لا يقرأ صندوق الرسائل القديم، ولا يحذف أي رسالة من تطبيق الرسائل، ولا يرسل SMS.\n\n• الإشعارات (POST_NOTIFICATIONS): لإظهار تنبيه «رسالة جديدة من ISTD».\n\n• لا يستخدم التطبيق الإنترنت إطلاقاً (لا توجد صلاحية INTERNET)، ولا يقرأ جهات الاتصال، ولا يستخدم خدمة الوصول Accessibility، ولا يحتاج Root.\n\n• تُحفظ آخر 100 رسالة فقط داخل قاعدة بيانات محلية على الهاتف.</string>
+    <string name="permissions_explanation">• استقبال الرسائل القصيرة (RECEIVE_SMS): لقراءة الرسائل الواردة لحظة وصولها والاحتفاظ برسائل ISTD فقط. التطبيق لا يقرأ صندوق الرسائل القديم، ولا يحذف أي رسالة من تطبيق الرسائل، ولا يرسل SMS.\n\n• الإشعارات (POST_NOTIFICATIONS): لإظهار تنبيه «رسالة جديدة من ISTD».\n\n• لا يستخدم التطبيق الإنترنت إطلاقاً (لا توجد صلاحية INTERNET)، ولا يقرأ جهات الاتصال، ولا يحتاج Root.\n\n• خدمة الوصول (Accessibility) — اختيارية: تُستخدم فقط إذا فعّلت «الإرسال التلقائي»، لفتح WhatsApp واختيار المجموعة والضغط على «إرسال». تقرأ نوافذ WhatsApp فقط.\n\n• تُحفظ آخر 100 رسالة فقط داخل قاعدة بيانات محلية على الهاتف.</string>
+    <!-- Automatic sending -->
+    <string name="a11y_label">ISTD SMS Forwarder — الإرسال التلقائي</string>
+    <string name="a11y_description">يرسل نص رسائل ISTD تلقائياً إلى مجموعة WhatsApp التي حددتها في التطبيق، عبر فتح شاشة المشاركة في WhatsApp واختيار المجموعة والضغط على «إرسال». يقرأ نوافذ WhatsApp فقط ولا يرسل أي بيانات إلى الإنترنت. تنبيه: هذه أتمتة غير رسمية لـ WhatsApp وقد تعرّض الحساب للتقييد.</string>
+    <string name="sec_auto">الإرسال التلقائي إلى WhatsApp</string>
+    <string name="set_auto_send">إرسال رسائل ISTD تلقائياً إلى المجموعة</string>
+    <string name="auto_warning">⚠️ يعمل عبر خدمة الوصول (Accessibility) لأن WhatsApp العادي لا يوفّر إرسالاً تلقائياً رسمياً. هذه أتمتة غير رسمية وقد تعرّض حسابك للتقييد أو الحظر. إذا كان الهاتف مقفولاً برمز PIN أو نمط أو بصمة، تُضاء الشاشة ويُطلب منك فتح القفل، ثم يتم الإرسال فوراً. مع قفل «السحب» أو «بلا» يتم الإرسال دون أي تدخل.</string>
+    <string name="auto_service_on">خدمة الوصول: مفعّلة ✓</string>
+    <string name="auto_service_off">خدمة الوصول: غير مفعّلة — اضغط الزر أدناه وفعّل «ISTD SMS Forwarder»</string>
+    <string name="btn_a11y_settings">فتح إعدادات إمكانية الوصول</string>
+    <string name="btn_test_auto">اختبار الإرسال التلقائي الآن</string>
+    <string name="test_auto_body">رسالة اختبار من تطبيق ISTD SMS Forwarder</string>
+    <string name="test_auto_sender">اختبار</string>
+    <string name="test_auto_started">سيُرسل التطبيق رسالة اختبار إلى المجموعة خلال ثوانٍ…</string>
+    <string name="need_group_name">اكتب اسم المجموعة كما يظهر في WhatsApp تماماً أولاً.</string>
+    <string name="need_a11y">فعّل خدمة الوصول للتطبيق أولاً.</string>
+    <string name="main_auto_on">الإرسال التلقائي: مفعّل إلى «%1$s» ✓</string>
+    <string name="main_auto_off">الإرسال التلقائي: متوقف (المشاركة يدوية بضغطة على الإشعار)</string>
+    <string name="main_auto_broken">الإرسال التلقائي: مفعّل لكن خدمة الوصول متوقفة — افتح الإعدادات</string>
+    <string name="notif_auto_sent">أُرسلت تلقائياً إلى مجموعة: %1$s</string>
+    <string name="notif_auto_failed">تعذّر الإرسال التلقائي — اضغط للمشاركة يدوياً</string>
+    <string name="hist_auto_sent">أُرسلت تلقائياً: %1$s</string>
+    <string name="hist_auto_failed">فشل الإرسال التلقائي: %1$s</string>
+    <string name="hist_auto_pending">بانتظار الإرسال التلقائي</string>
+
     <string name="sec_about">حول التطبيق</string>
     <string name="version_format">الإصدار %1$s (رقم البناء %2$d)</string>
 </resources>

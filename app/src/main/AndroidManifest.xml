@@ -59,6 +59,29 @@
             android:taskAffinity=""
             android:theme="@style/Theme.ISTD.Transparent" />
 
+        <!-- Turns the screen on and dismisses the lock screen before automatic sending -->
+        <activity
+            android:name=".auto.WakeActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.ISTD.Transparent" />
+
+        <!-- Optional automatic sending to the chosen WhatsApp group (user must enable it in
+             Settings > Accessibility). Only WhatsApp windows are inspected. -->
+        <service
+            android:name=".auto.AutoSendService"
+            android:exported="true"
+            android:label="@string/a11y_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/auto_send_service" />
+        </service>
+
         <!-- Woken by the system for every incoming SMS, even when the app is closed or the screen is off.
              BROADCAST_SMS guarantees only the system can send this broadcast. -->
         <receiver

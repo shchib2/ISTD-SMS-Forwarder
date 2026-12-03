@@ -36,7 +36,7 @@ object NotificationHelper {
 
     /** One notification per stored message: the id is the DB row id, so it can never repeat. */
     @SuppressLint("MissingPermission") // checked by canPost()
-    fun showNewMessage(context: Context, messageId: Long, body: String) {
+    fun showNewMessage(context: Context, messageId: Long, body: String, hintOverride: String? = null) {
         if (!canPost(context)) return
         val prefs = AppPrefs(context)
         val notifId = notificationId(messageId)
@@ -51,8 +51,9 @@ object NotificationHelper {
 
         val title = context.getString(R.string.notif_title)
         val group = prefs.targetGroupName
-        val hint = if (group.isNotEmpty()) context.getString(R.string.notif_tap_hint_group, group)
-        else context.getString(R.string.notif_tap_hint)
+        val hint = hintOverride
+            ?: if (group.isNotEmpty()) context.getString(R.string.notif_tap_hint_group, group)
+            else context.getString(R.string.notif_tap_hint)
         val text = if (prefs.showContentInNotification) body else hint
 
         val publicVersion = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -81,6 +82,25 @@ object NotificationHelper {
             NotificationManagerCompat.from(context).notify(notifId, builder.build())
         } catch (_: SecurityException) {
             // Permission revoked between the check and the call — ignore safely.
+        }
+    }
+
+    /** Quiet confirmation after a successful automatic send. */
+    @SuppressLint("MissingPermission") // checked by canPost()
+    fun showAutoSent(context: Context, messageId: Long, group: String) {
+        if (!canPost(context)) return
+        val n = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_sms)
+            .setContentTitle(context.getString(R.string.notif_title))
+            .setContentText(context.getString(R.string.notif_auto_sent, group))
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(notificationId(messageId), n)
+        } catch (_: SecurityException) {
         }
     }
 

@@ -97,6 +97,50 @@
             android:text="@string/set_group_name_desc"
             android:textSize="12sp" />
 
+        <!-- Automatic sending -->
+        <TextView
+            style="@style/TextAppearance.MaterialComponents.Subtitle2"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/sec_auto"
+            android:textColor="@color/brand" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/swAutoSend"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/set_auto_send" />
+
+        <TextView
+            android:id="@+id/tvAutoService"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="13sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/auto_warning"
+            android:textColor="@color/status_warn"
+            android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnA11ySettings"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/btn_a11y_settings" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnTestAuto"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/btn_test_auto" />
+
         <!-- Battery -->
         <TextView
             style="@style/TextAppearance.MaterialComponents.Subtitle2"

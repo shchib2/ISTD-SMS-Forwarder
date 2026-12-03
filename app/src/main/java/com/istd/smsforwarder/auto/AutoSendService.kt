@@ -1,0 +1,329 @@
+package com.istd.smsforwarder.auto
+
+import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
+import android.util.Log
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.content.ContextCompat
+import com.istd.smsforwarder.R
+import com.istd.smsforwarder.data.AppDatabase
+import com.istd.smsforwarder.data.AutoStatus
+import com.istd.smsforwarder.data.SmsMessageEntity
+import com.istd.smsforwarder.util.AppPrefs
+import com.istd.smsforwarder.util.NotificationHelper
+import com.istd.smsforwarder.util.ShareHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Accessibility service that, for each pending ISTD message:
+ *  1. wakes the screen and dismisses the lock screen (WakeActivity) — a PIN/pattern
+ *     lock still needs the user, then sending continues right after unlocking;
+ *  2. opens WhatsApp's standard share screen with the exact SMS text;
+ *  3. taps the configured group (searching for it if needed) and taps Send;
+ *  4. goes back to the home screen and re-locks the phone if it was locked.
+ * Only WhatsApp windows are inspected. Nothing is sent anywhere else.
+ */
+class AutoSendService : AccessibilityService() {
+
+    private enum class Step { IDLE, WAIT_UNLOCK, OPENING, PICK_CHAT, PRESS_SEND, VERIFY }
+
+    private val main = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val dao by lazy { AppDatabase.get(this).smsDao() }
+
+    private var step = Step.IDLE
+    private var current: SmsMessageEntity? = null
+    private var groupName = ""
+    private var jobStartedAt = 0L
+    private var stepStartedAt = 0L
+    private var searchClicked = false
+    private var searchTyped = false
+    private var sendClicks = 0
+    private var wasLocked = false
+
+    private val unlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (step == Step.WAIT_UNLOCK) onUnlockResult(true) else processQueue()
+        }
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            advance()
+            if (step == Step.PICK_CHAT || step == Step.PRESS_SEND || step == Step.VERIFY) {
+                main.postDelayed(this, TICK_MS)
+            }
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        ContextCompat.registerReceiver(
+            this, unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        main.postDelayed({ processQueue() }, 2000)
+    }
+
+    override fun onDestroy() {
+        instance = null
+        try { unregisterReceiver(unlockReceiver) } catch (_: Exception) { }
+        main.removeCallbacksAndMessages(null)
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    override fun onInterrupt() {}
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (step == Step.PICK_CHAT || step == Step.PRESS_SEND || step == Step.VERIFY) advance()
+    }
+
+    /** Starts the next pending message if nothing is running. Main thread only. */
+    fun processQueue() {
+        val now = System.currentTimeMillis()
+        if (step != Step.IDLE) {
+            if (now - jobStartedAt < JOB_TIMEOUT_MS) return
+            if (step == Step.WAIT_UNLOCK) reset() // still pending; retried on next unlock
+            else { finish(false); return }
+        }
+        val prefs = AppPrefs(this)
+        if (!prefs.autoSendEnabled || prefs.targetGroupName.isBlank()) return
+        scope.launch {
+            if (step != Step.IDLE) return@launch
+            val next = withContext(Dispatchers.IO) { dao.nextPendingAuto() } ?: return@launch
+            if (step != Step.IDLE) return@launch
+            start(next, prefs.targetGroupName)
+        }
+    }
+
+    private fun start(msg: SmsMessageEntity, group: String) {
+        current = msg
+        groupName = group.trim()
+        jobStartedAt = System.currentTimeMillis()
+        stepStartedAt = jobStartedAt
+        searchClicked = false
+        searchTyped = false
+        sendClicks = 0
+        val km = getSystemService(KeyguardManager::class.java)
+        val pm = getSystemService(PowerManager::class.java)
+        wasLocked = km.isKeyguardLocked || !pm.isInteractive
+        if (wasLocked) {
+            step = Step.WAIT_UNLOCK
+            try {
+                startActivity(
+                    Intent(this, WakeActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                )
+            } catch (t: Throwable) {
+                Log.e(TAG, "Cannot start WakeActivity", t)
+                reset()
+            }
+        } else {
+            step = Step.OPENING
+            openWhatsApp()
+        }
+    }
+
+    /** Called by WakeActivity (or the unlock broadcast). */
+    fun onUnlockResult(unlocked: Boolean) {
+        if (step != Step.WAIT_UNLOCK) return
+        if (!unlocked) { reset(); return } // message stays pending until the next unlock
+        step = Step.OPENING
+        main.postDelayed({ openWhatsApp() }, 700)
+    }
+
+    private fun openWhatsApp() {
+        val msg = current ?: run { reset(); return }
+        val intent = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, msg.body)
+            .setPackage(ShareHelper.WHATSAPP_PACKAGE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Cannot open WhatsApp", t)
+            finish(false)
+            return
+        }
+        step = Step.PICK_CHAT
+        stepStartedAt = System.currentTimeMillis()
+        main.removeCallbacks(tick)
+        main.postDelayed(tick, TICK_MS)
+    }
+
+    private fun advance() {
+        if (step != Step.PICK_CHAT && step != Step.PRESS_SEND && step != Step.VERIFY) return
+        val now = System.currentTimeMillis()
+        if (now - jobStartedAt > JOB_TIMEOUT_MS) { finish(false); return }
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() != ShareHelper.WHATSAPP_PACKAGE) return
+
+        when (step) {
+            Step.PICK_CHAT -> {
+                val chat = findChat(root)
+                if (chat != null) {
+                    if (clickNode(chat)) { step = Step.PRESS_SEND; stepStartedAt = now }
+                    return
+                }
+                if (now - stepStartedAt < 1500) return
+                if (!searchClicked) {
+                    val search = findById(root, "com.whatsapp:id/menuitem_search")
+                        ?: findByDescription(root, listOf("Search", "بحث"))
+                    if (search != null && clickNode(search)) { searchClicked = true; stepStartedAt = now }
+                    return
+                }
+                if (!searchTyped) {
+                    val field = findEditable(root) ?: return
+                    val args = Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, groupName)
+                    }
+                    if (field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+                        searchTyped = true; stepStartedAt = now
+                    }
+                }
+            }
+            Step.PRESS_SEND -> {
+                if (now - stepStartedAt < 600) return
+                val send = findSendButton(root) ?: return
+                if (clickNode(send)) { sendClicks++; step = Step.VERIFY; stepStartedAt = now }
+            }
+            Step.VERIFY -> {
+                if (now - stepStartedAt < 1500) return
+                // If WhatsApp opened the chat with the text still in the box, press Send there too.
+                val entry = findById(root, "com.whatsapp:id/entry")
+                val remaining = if (entry == null || entry.isShowingHintText) "" else entry.text?.toString().orEmpty()
+                if (remaining.isNotBlank() && sendClicks < 3) {
+                    val send = findSendButton(root)
+                    if (send != null && clickNode(send)) { sendClicks++; stepStartedAt = now }
+                    return
+                }
+                finish(true)
+            }
+            else -> Unit
+        }
+    }
+
+    private fun finish(success: Boolean) {
+        main.removeCallbacks(tick)
+        val msg = current
+        val group = groupName
+        val relock = wasLocked
+        reset()
+        if (msg != null) {
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    dao.setAutoStatus(
+                        msg.id, if (success) AutoStatus.SENT else AutoStatus.FAILED, System.currentTimeMillis()
+                    )
+                }
+                if (success) {
+                    NotificationHelper.showAutoSent(this@AutoSendService, msg.id, group)
+                } else {
+                    NotificationHelper.showNewMessage(
+                        this@AutoSendService, msg.id, msg.body, getString(R.string.notif_auto_failed)
+                    )
+                }
+            }
+        }
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        if (relock && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            main.postDelayed({ performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) }, 900)
+        }
+        main.postDelayed({ processQueue() }, 3000)
+    }
+
+    private fun reset() {
+        step = Step.IDLE
+        current = null
+        wasLocked = false
+    }
+
+    // ---- Node helpers -------------------------------------------------------
+
+    private fun findChat(root: AccessibilityNodeInfo): AccessibilityNodeInfo? =
+        root.findAccessibilityNodeInfosByText(groupName).firstOrNull { n ->
+            !n.isEditable && n.isVisibleToUser &&
+                (n.text?.toString()?.trim() == groupName || n.contentDescription?.toString()?.trim() == groupName)
+        }
+
+    private fun findSendButton(root: AccessibilityNodeInfo): AccessibilityNodeInfo? =
+        SEND_IDS.firstNotNullOfOrNull { findById(root, it) }
+            ?: findByDescription(root, listOf("Send", "إرسال", "ارسال"))
+
+    private fun findById(root: AccessibilityNodeInfo, id: String): AccessibilityNodeInfo? =
+        root.findAccessibilityNodeInfosByViewId(id).firstOrNull { it.isVisibleToUser }
+
+    private fun findByDescription(root: AccessibilityNodeInfo, labels: List<String>): AccessibilityNodeInfo? =
+        walk(root) { n ->
+            val d = n.contentDescription?.toString()?.trim() ?: return@walk false
+            n.isVisibleToUser && labels.any { it.equals(d, ignoreCase = true) }
+        }
+
+    private fun findEditable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? =
+        walk(root) { it.isEditable && it.isVisibleToUser }
+
+    private fun walk(root: AccessibilityNodeInfo, match: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 3000) {
+            val n = queue.removeFirst()
+            visited++
+            if (match(n)) return n
+            for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
+        }
+        return null
+    }
+
+    private fun clickNode(node: AccessibilityNodeInfo): Boolean {
+        var n: AccessibilityNodeInfo? = node
+        while (n != null && !n.isClickable) n = n.parent
+        return n?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+    }
+
+    companion object {
+        private const val TAG = "IstdAutoSend"
+        private const val TICK_MS = 700L
+        private const val JOB_TIMEOUT_MS = 40_000L
+        private val SEND_IDS = listOf("com.whatsapp:id/send", "com.whatsapp:id/send_btn", "com.whatsapp:id/fab")
+
+        @Volatile
+        var instance: AutoSendService? = null
+            private set
+
+        fun isRunning() = instance != null
+
+        /** Safe to call from any thread. */
+        fun trigger() {
+            Handler(Looper.getMainLooper()).post { instance?.processQueue() }
+        }
+
+        fun isEnabledInSettings(context: Context): Boolean {
+            val enabled = Settings.Secure.getString(
+                context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ) ?: return false
+            val me = ComponentName(context, AutoSendService::class.java)
+            return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
+        }
+    }
+}
