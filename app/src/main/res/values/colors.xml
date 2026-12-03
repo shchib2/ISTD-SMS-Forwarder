@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand">#0F5C4D</color>
+    <color name="brand_dark">#0A4036</color>
+    <color name="accent">#25D366</color>
+    <color name="status_on">#1B8A3A</color>
+    <color name="status_off">#9E9E9E</color>
+    <color name="status_warn">#C77700</color>
+    <color name="ic_launcher_background">#0F5C4D</color>
+    <color name="white">#FFFFFF</color>
+</resources>

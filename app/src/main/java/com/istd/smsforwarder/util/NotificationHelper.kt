@@ -1,0 +1,90 @@
+package com.istd.smsforwarder.util
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.istd.smsforwarder.R
+import com.istd.smsforwarder.ui.ShareActivity
+
+object NotificationHelper {
+    const val CHANNEL_ID = "istd_sms_messages"
+
+    fun createChannel(context: Context) {
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            context.getString(R.string.channel_name),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = context.getString(R.string.channel_desc)
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        }
+        context.getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(channel)
+    }
+
+    fun canPost(context: Context): Boolean =
+        PermissionUtils.hasNotificationPermission(context) &&
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    fun notificationId(messageId: Long): Int = (messageId % Int.MAX_VALUE).toInt()
+
+    /** One notification per stored message: the id is the DB row id, so it can never repeat. */
+    @SuppressLint("MissingPermission") // checked by canPost()
+    fun showNewMessage(context: Context, messageId: Long, body: String) {
+        if (!canPost(context)) return
+        val prefs = AppPrefs(context)
+        val notifId = notificationId(messageId)
+
+        val shareIntent = Intent(context, ShareActivity::class.java)
+            .putExtra(ShareActivity.EXTRA_MESSAGE_ID, messageId)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val pi = PendingIntent.getActivity(
+            context, notifId, shareIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val title = context.getString(R.string.notif_title)
+        val group = prefs.targetGroupName
+        val hint = if (group.isNotEmpty()) context.getString(R.string.notif_tap_hint_group, group)
+        else context.getString(R.string.notif_tap_hint)
+        val text = if (prefs.showContentInNotification) body else hint
+
+        val publicVersion = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_sms)
+            .setContentTitle(title)
+            .build()
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_sms)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+        if (prefs.showContentInNotification) {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText("$body\n\n$hint"))
+        }
+
+        try {
+            NotificationManagerCompat.from(context).notify(notifId, builder.build())
+        } catch (_: SecurityException) {
+            // Permission revoked between the check and the call — ignore safely.
+        }
+    }
+
+    fun cancel(context: Context, messageId: Long) {
+        NotificationManagerCompat.from(context).cancel(notificationId(messageId))
+    }
+}

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">ISTD SMS Forwarder</string>
+    <string name="title_history">سجل الرسائل</string>
+    <string name="title_settings">الإعدادات</string>
+
+    <!-- Main screen -->
+    <string name="app_subtitle">استقبال رسائل ISTD ومشاركتها إلى WhatsApp</string>
+    <string name="label_status">حالة مراقبة رسائل ISTD</string>
+    <string name="status_running">تعمل — بانتظار رسائل ISTD</string>
+    <string name="status_stopped">متوقفة</string>
+    <string name="status_need_permission">مفعّلة، لكن صلاحية استقبال الرسائل غير ممنوحة</string>
+    <string name="saved_count">عدد الرسائل المحفوظة: %1$d من %2$d</string>
+    <string name="label_last_message">آخر رسالة وصلت</string>
+    <string name="no_messages_yet">لم تصل أي رسالة من ISTD بعد.</string>
+    <string name="meta_format">%1$s  •  %2$s</string>
+    <string name="btn_start">تفعيل استقبال الرسائل</string>
+    <string name="btn_stop">إيقاف استقبال الرسائل</string>
+    <string name="btn_permissions">منح الصلاحيات المطلوبة</string>
+    <string name="btn_history">عرض سجل الرسائل</string>
+    <string name="btn_settings">إعدادات التطبيق</string>
+    <string name="btn_battery">إعدادات البطارية</string>
+    <string name="notif_disabled_warning">الإشعارات معطّلة — لن يظهر تنبيه عند وصول رسالة. فعّلها من الإعدادات.</string>
+    <string name="battery_ok">البطارية: التطبيق غير مقيَّد ✓</string>
+    <string name="battery_restricted">البطارية: التطبيق خاضع لتحسين البطارية — يُنصح بإلغاء التقييد</string>
+    <string name="perm_denied_title">الصلاحية مرفوضة</string>
+    <string name="perm_denied_msg">لا يمكن استقبال الرسائل دون صلاحية «الرسائل القصيرة SMS». افتح معلومات التطبيق ← الأذونات ← SMS ← سماح.</string>
+    <string name="open_settings">فتح الإعدادات</string>
+    <string name="cancel">إلغاء</string>
+
+    <!-- History -->
+    <string name="history_empty">لا توجد رسائل محفوظة بعد.</string>
+    <string name="btn_share_whatsapp">مشاركة إلى WhatsApp</string>
+    <string name="btn_copy">نسخ النص</string>
+    <string name="copied">تم نسخ نص الرسالة</string>
+    <string name="shared_at">فُتحت المشاركة: %1$s</string>
+
+    <!-- Share -->
+    <string name="share_chooser_title">مشاركة رسالة ISTD عبر</string>
+    <string name="share_failed">لا يوجد تطبيق متاح للمشاركة.</string>
+    <string name="message_not_found">الرسالة لم تعد محفوظة (قد تكون حُذفت لأنها أقدم من آخر 100 رسالة).</string>
+
+    <!-- Notifications -->
+    <string name="channel_name">رسائل ISTD</string>
+    <string name="channel_desc">تنبيه عند وصول رسالة SMS جديدة من ISTD</string>
+    <string name="notif_title">رسالة جديدة من ISTD</string>
+    <string name="notif_tap_hint">اضغط لمشاركة الرسالة إلى WhatsApp</string>
+    <string name="notif_tap_hint_group">اضغط لمشاركة الرسالة إلى مجموعة: %1$s</string>
+
+    <!-- Settings -->
+    <string name="sec_general">عام</string>
+    <string name="set_monitoring">تفعيل استقبال رسائل ISTD</string>
+    <string name="sec_notifications">الإشعارات</string>
+    <string name="set_show_content">إظهار نص الرسالة داخل الإشعار</string>
+    <string name="set_show_content_desc">مُعطّل افتراضياً حفاظاً على الخصوصية؛ يظهر العنوان فقط.</string>
+    <string name="btn_notif_settings">إعدادات إشعارات النظام</string>
+    <string name="sec_whatsapp">WhatsApp</string>
+    <string name="set_direct_wa">فتح WhatsApp مباشرة عند المشاركة</string>
+    <string name="set_direct_wa_desc">عند التفعيل تُفتح قائمة محادثات WhatsApp مباشرة. عند الإيقاف تظهر قائمة المشاركة الكاملة في Android.</string>
+    <string name="set_group_name">اسم المجموعة المستهدفة (للتذكير فقط)</string>
+    <string name="set_group_name_desc">يظهر في الإشعار لتذكيرك بالمجموعة. لا يُضاف إلى نص الرسالة، ولا يستطيع التطبيق اختيار المجموعة نيابة عنك.</string>
+    <string name="sec_battery">البطارية والعمل في الخلفية</string>
+    <string name="btn_battery_settings">إعدادات تحسين البطارية</string>
+    <string name="btn_app_info">معلومات التطبيق (الأذونات والبطارية)</string>
+    <string name="sec_permissions">شرح الصلاحيات</string>
+    <string name="permissions_explanation">• استقبال الرسائل القصيرة (RECEIVE_SMS): لقراءة الرسائل الواردة لحظة وصولها والاحتفاظ برسائل ISTD فقط. التطبيق لا يقرأ صندوق الرسائل القديم، ولا يحذف أي رسالة من تطبيق الرسائل، ولا يرسل SMS.\n\n• الإشعارات (POST_NOTIFICATIONS): لإظهار تنبيه «رسالة جديدة من ISTD».\n\n• لا يستخدم التطبيق الإنترنت إطلاقاً (لا توجد صلاحية INTERNET)، ولا يقرأ جهات الاتصال، ولا يستخدم خدمة الوصول Accessibility، ولا يحتاج Root.\n\n• تُحفظ آخر 100 رسالة فقط داخل قاعدة بيانات محلية على الهاتف.</string>
+    <string name="sec_about">حول التطبيق</string>
+    <string name="version_format">الإصدار %1$s (رقم البناء %2$d)</string>
+</resources>
