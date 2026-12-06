@@ -135,15 +135,20 @@ class AutoSendService : AccessibilityService() {
         wasLocked = km.isKeyguardLocked || !pm.isInteractive
         if (wasLocked) {
             step = Step.WAIT_UNLOCK
+            wakeScreen()
+            var launched = false
             try {
                 startActivity(
                     Intent(this, WakeActivity::class.java)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
                 )
+                launched = true
             } catch (t: Throwable) {
-                Log.e(TAG, "Cannot start WakeActivity", t)
-                reset()
+                Log.e(TAG, "Direct WakeActivity launch failed", t)
             }
+            // Backup path that Android always allows over the lock screen.
+            NotificationHelper.showWakeFullScreen(this)
+            if (!launched) Log.w(TAG, "Relying on full-screen notification to wake")
         } else {
             step = Step.OPENING
             openWhatsApp()
@@ -153,6 +158,8 @@ class AutoSendService : AccessibilityService() {
     /** Called by WakeActivity (or the unlock broadcast). */
     fun onUnlockResult(unlocked: Boolean) {
         if (step != Step.WAIT_UNLOCK) return
+        NotificationHelper.cancelWakeFullScreen(this)
+        if (!unlocked) writeDiagnostics("lock screen not dismissed (PIN/pattern lock needs the user)")
         if (!unlocked) { reset(); return } // message stays pending until the next unlock
         step = Step.OPENING
         main.postDelayed({ openWhatsApp() }, 700)
@@ -217,23 +224,32 @@ class AutoSendService : AccessibilityService() {
                 }
             }
             Step.PRESS_SEND -> {
-                if (now - stepStartedAt < 600) return
+                if (now - stepStartedAt < 700) return
                 val send = findSendButton(root) ?: return
-                if (press(send)) { sendClicks++; step = Step.VERIFY; stepStartedAt = now }
+                if (press(send, root)) { sendClicks++; step = Step.VERIFY; stepStartedAt = now }
             }
             Step.VERIFY -> {
-                if (now - stepStartedAt < 1500) return
-                // Still on the picker with the group ticked → the Send tap did not register; tap again.
-                val stillPicked = findChat(root)?.isChecked == true
-                // Or WhatsApp opened the chat with the text still in the box → press Send there.
+                // Give WhatsApp time to leave the picker before judging the result.
+                if (now - stepStartedAt < 2500) return
+                if (isPicker(root)) {
+                    // Still on the picker with the group ticked: the tap did not register.
+                    if (findChat(root)?.isChecked == true && sendClicks < 2) {
+                        val send = findSendButton(root)
+                        if (send != null && press(send, root)) { sendClicks++; stepStartedAt = now }
+                        return
+                    }
+                    finish(false); return
+                }
+                // In the chat: only press Send if our text is still waiting in the box.
+                // An empty box means the message was sent; the button there is the
+                // voice-note microphone, so nothing is ever pressed in that case.
                 val entry = findById(root, "com.whatsapp:id/entry")
                 val remaining = if (entry == null || entry.isShowingHintText) "" else entry.text?.toString().orEmpty()
-                if ((stillPicked || remaining.isNotBlank()) && sendClicks < 3) {
+                if (remaining.isNotBlank() && sendClicks < 3) {
                     val send = findSendButton(root)
-                    if (send != null && press(send)) { sendClicks++; stepStartedAt = now }
+                    if (send != null && press(send, root)) { sendClicks++; stepStartedAt = now }
                     return
                 }
-                if (stillPicked) { finish(false); return }
                 finish(true)
             }
             else -> Unit
@@ -274,6 +290,31 @@ class AutoSendService : AccessibilityService() {
         step = Step.IDLE
         current = null
         wasLocked = false
+        NotificationHelper.cancelWakeFullScreen(this)
+        releaseWake()
+    }
+
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    /** Physically turns the screen on for up to 45 s while sending. */
+    @Suppress("DEPRECATION")
+    private fun wakeScreen() {
+        try {
+            releaseWake()
+            val pm = getSystemService(PowerManager::class.java)
+            wakeLock = pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                    PowerManager.ON_AFTER_RELEASE,
+                "istd:autosend"
+            ).apply { acquire(45_000L) }
+        } catch (t: Throwable) {
+            Log.e(TAG, "wake lock failed", t)
+        }
+    }
+
+    private fun releaseWake() {
+        try { wakeLock?.takeIf { it.isHeld }?.release() } catch (_: Throwable) { }
+        wakeLock = null
     }
 
     // ---- Node helpers -------------------------------------------------------
@@ -295,9 +336,20 @@ class AutoSendService : AccessibilityService() {
             ?: candidates.firstOrNull()
     }
 
+    /**
+     * The Send button, recognised ONLY by its label ("إرسال"/"Send"), never by view id:
+     * in the chat screen the same id belongs to the voice-note microphone.
+     */
     private fun findSendButton(root: AccessibilityNodeInfo): AccessibilityNodeInfo? =
-        SEND_IDS.firstNotNullOfOrNull { findById(root, it) }
-            ?: findByDescription(root, listOf("Send", "إرسال", "ارسال"))
+        walk(root) { n ->
+            n.isVisibleToUser && !n.isEditable &&
+                n.viewIdResourceName?.contains("contactpicker_row") != true &&
+                TextMatch.isSendLabel(n.contentDescription)
+        }
+
+    /** True while WhatsApp's "Send to…" chat picker is on screen. */
+    private fun isPicker(root: AccessibilityNodeInfo): Boolean =
+        findById(root, "com.whatsapp:id/contactpicker_row_container") != null
 
     private fun findSearchButton(root: AccessibilityNodeInfo): AccessibilityNodeInfo? =
         SEARCH_IDS.firstNotNullOfOrNull { findById(root, it) }
@@ -370,9 +422,18 @@ class AutoSendService : AccessibilityService() {
         return null
     }
 
-    /** Clicks a button: accessibility click if supported, otherwise a finger-like tap. */
-    private fun press(node: AccessibilityNodeInfo): Boolean =
-        if (node.isClickable) node.performAction(AccessibilityNodeInfo.ACTION_CLICK) || tap(node) else tap(node)
+    /**
+     * Presses a Send button. Uses an accessibility click on the button itself; a finger-like
+     * tap is used only on the chat picker, never in the chat screen (where the microphone sits).
+     */
+    private fun press(node: AccessibilityNodeInfo, root: AccessibilityNodeInfo): Boolean {
+        if (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+        val parent = node.parent
+        if (parent != null && parent.isClickable && TextMatch.isSendLabel(node.contentDescription) &&
+            parent.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        ) return true
+        return isPicker(root) && tap(node)
+    }
 
     /** Taps the centre of [node] on screen, exactly like a finger would. */
     private fun tap(node: AccessibilityNodeInfo): Boolean {
@@ -396,7 +457,6 @@ class AutoSendService : AccessibilityService() {
         private const val TAG = "IstdAutoSend"
         private const val TICK_MS = 700L
         private const val JOB_TIMEOUT_MS = 40_000L
-        private val SEND_IDS = listOf("com.whatsapp:id/send", "com.whatsapp:id/send_btn", "com.whatsapp:id/fab")
         private val SEARCH_IDS = listOf(
             "com.whatsapp:id/menuitem_search", "com.whatsapp:id/search_button", "com.whatsapp:id/search"
         )

@@ -40,6 +40,16 @@ object TextMatch {
         return false
     }
 
+    private val SEND_WORDS = listOf("send", "إرسال", "ارسال")
+    private val VOICE_WORDS = listOf("voice", "audio", "record", "mic", "صوت", "صوتية", "تسجيل", "ميكروفون")
+
+    /**
+     * True only for a real Send button label: it must say "Send"/"إرسال" and must not
+     * mention voice/recording (the voice-note microphone shares the same screen spot).
+     */
+    fun isSendLabel(label: CharSequence?): Boolean =
+        containsAny(label, SEND_WORDS) && !containsAny(label, VOICE_WORDS)
+
     /** True when [label] contains any of [words] (normalised, case-insensitive). */
     fun containsAny(label: CharSequence?, words: List<String>): Boolean {
         val l = normalize(label)

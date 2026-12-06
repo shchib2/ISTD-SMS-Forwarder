@@ -85,6 +85,8 @@
     <string name="main_auto_on">الإرسال التلقائي: مفعّل إلى «%1$s» ✓</string>
     <string name="main_auto_off">الإرسال التلقائي: متوقف (المشاركة يدوية بضغطة على الإشعار)</string>
     <string name="main_auto_broken">الإرسال التلقائي: مفعّل لكن خدمة الوصول متوقفة — افتح الإعدادات</string>
+    <string name="notif_auto_sending">جارٍ الإرسال التلقائي إلى المجموعة…</string>
+    <string name="channel_wake_name">تشغيل الشاشة للإرسال التلقائي</string>
     <string name="notif_auto_sent">أُرسلت تلقائياً إلى مجموعة: %1$s</string>
     <string name="notif_auto_failed">تعذّر الإرسال التلقائي — اضغط للمشاركة يدوياً</string>
     <string name="hist_auto_sent">أُرسلت تلقائياً: %1$s</string>

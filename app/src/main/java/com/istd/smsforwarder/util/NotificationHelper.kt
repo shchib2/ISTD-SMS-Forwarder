@@ -15,6 +15,40 @@ import com.istd.smsforwarder.ui.ShareActivity
 object NotificationHelper {
     const val CHANNEL_ID = "istd_sms_messages"
 
+    private const val WAKE_CHANNEL_ID = "istd_autosend_wake"
+    private const val WAKE_NOTIF_ID = 0x15D0
+
+    /** Full-screen notification that opens WakeActivity over the lock screen. */
+    @SuppressLint("MissingPermission") // checked by canPost()
+    fun showWakeFullScreen(context: Context) {
+        if (!canPost(context)) return
+        val pi = PendingIntent.getActivity(
+            context, WAKE_NOTIF_ID,
+            Intent(context, com.istd.smsforwarder.auto.WakeActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = NotificationCompat.Builder(context, WAKE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_sms)
+            .setContentTitle(context.getString(R.string.notif_title))
+            .setContentText(context.getString(R.string.notif_auto_sending))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setFullScreenIntent(pi, true)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(45_000L)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(WAKE_NOTIF_ID, n)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun cancelWakeFullScreen(context: Context) {
+        NotificationManagerCompat.from(context).cancel(WAKE_NOTIF_ID)
+    }
+
     fun createChannel(context: Context) {
         val channel = NotificationChannel(
             CHANNEL_ID,
@@ -24,8 +58,15 @@ object NotificationHelper {
             description = context.getString(R.string.channel_desc)
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
-        context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(channel)
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(channel)
+        nm.createNotificationChannel(
+            NotificationChannel(
+                WAKE_CHANNEL_ID,
+                context.getString(R.string.channel_wake_name),
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply { setSound(null, null); enableVibration(false) }
+        )
     }
 
     fun canPost(context: Context): Boolean =

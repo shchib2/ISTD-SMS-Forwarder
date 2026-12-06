@@ -36,6 +36,19 @@ class TextMatchTest {
     }
 
     @Test
+    fun sendLabelNeverMatchesTheVoiceNoteMicrophone() {
+        assertTrue(TextMatch.isSendLabel("‏إرسال"))
+        assertTrue(TextMatch.isSendLabel("Send"))
+        assertFalse(TextMatch.isSendLabel("رسالة صوتية"))
+        assertFalse(TextMatch.isSendLabel("Voice message"))
+        assertFalse(TextMatch.isSendLabel("إرسال رسالة صوتية"))
+        assertFalse(TextMatch.isSendLabel("Send voice message"))
+        assertFalse(TextMatch.isSendLabel("تسجيل"))
+        assertFalse(TextMatch.isSendLabel(null))
+        assertFalse(TextMatch.isSendLabel("‏إرسال إلى…".replace("إرسال", "بحث")))
+    }
+
+    @Test
     fun containsAnyFindsSendAndSearchLabels() {
         assertTrue(TextMatch.containsAny("إرسال", listOf("Send", "إرسال")))
         assertTrue(TextMatch.containsAny("Send message", listOf("send")))
